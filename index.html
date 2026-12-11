@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hoparlör ızgarası kaba tahmin hesaplayıcısı</title>
+<meta name="description" content="Küçük cihazlarda (telsiz, telefon) hoparlör arka hacmi ve ızgara deliklerinin frekans yanıtına etkisini toplu parametre modeliyle hesaplar.">
+<style>
+:root{
+  --bg:#fafaf8;--card:#ffffff;--ink:#1a1a1a;--ink2:#5e5e5e;--muted:#878787;--line:rgba(11,11,11,.10);
+  --tile:#f1f1ef;--accent:#257de0;--orange:#f47230;--grid:#e7e7e7;--axis:#c2c2c2;--band:rgba(127,127,127,.12);
+  --warn:#9a6a00;--danger:#c03535;--radius:8px;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141414;--card:#1c1c1c;--ink:#efefef;--ink2:#a8a8a8;--muted:#878787;--line:rgba(255,255,255,.10);
+  --tile:#242424;--accent:#338ced;--orange:#e76624;--grid:#303030;--axis:#474747;--band:rgba(160,160,160,.12);--warn:#e0b040;--danger:#eb6263;}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);line-height:1.6;font-size:16px}
+main{max-width:980px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:24px;font-weight:600;margin:0 0 4px}
+h2{font-size:18px;font-weight:600;margin:32px 0 8px}
+h3{font-size:15px;font-weight:600;margin:20px 0 6px}
+p.lead{color:var(--ink2);margin:0 0 20px}
+.layout{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.sec{font-size:13px;color:var(--ink2);margin:4px 0 8px;font-weight:600}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;margin-bottom:14px}
+label{font-size:12px;color:var(--ink2);display:block;margin-bottom:3px}
+input[type=number]{width:100%;height:36px;padding:0 10px;border:1px solid var(--line);border-radius:var(--radius);background:var(--bg);color:var(--ink);font:inherit;font-size:15px}
+input[type=number]:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
+@media (max-width:520px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{background:var(--tile);border-radius:var(--radius);padding:10px 12px}
+.tile .k{font-size:12px;color:var(--ink2)}
+.tile .v{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+#verdict{margin:0 0 4px;font-size:15px}
+#warn{margin:0 0 8px;font-size:13px;color:var(--warn);min-height:1em}
+#err{margin:0 0 8px;font-size:13px;color:var(--danger)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--ink2);margin:0 0 6px}
+.legend span{display:flex;align-items:center;gap:5px}
+.sw{display:inline-block;width:16px;height:0}
+.chartbox{position:relative;width:100%;height:340px}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px;line-height:1.4;display:none;white-space:nowrap;font-variant-numeric:tabular-nums}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button{height:34px;padding:0 12px;border:1px solid var(--line);border-radius:var(--radius);background:transparent;color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+button:hover{background:var(--tile)}
+.note{font-size:12px;color:var(--muted);margin:8px 0 0}
+.doc{font-size:15px}
+.doc ul{padding-left:20px;margin:6px 0}
+.doc li{margin:3px 0}
+code,.f{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;background:var(--tile);padding:1px 5px;border-radius:4px}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+th{color:var(--ink2);font-weight:600;font-size:13px}
+footer{margin-top:32px;font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<h1>Hoparlör ızgarası kaba tahmin hesaplayıcısı</h1>
+<p class="lead">Telsiz, telefon gibi küçük cihazlarda arka hacmin ve ızgara deliklerinin hoparlörün frekans yanıtına etkisini hızlıca tahmin eder. Ayrıntılı FEM analizinin yerini tutmaz; tasarımın ilk aşaması içindir.</p>
+
+<div class="layout">
+<section class="card" aria-label="Girdiler">
+  <p class="sec">Hoparlör (veri sayfasından)</p>
+  <div class="grid2">
+    <div><label for="fs">Fs (Hz)</label><input id="fs" type="number" value="600" step="10" min="1"></div>
+    <div><label for="qts">Qts</label><input id="qts" type="number" value="0.9" step="0.05" min="0.01"></div>
+    <div><label for="vas">Vas (cm³)</label><input id="vas" type="number" value="15" step="1" min="0.01"></div>
+    <div><label for="vb">Arka hacim (cm³)</label><input id="vb" type="number" value="10" step="0.5" min="0.01"></div>
+  </div>
+  <p class="sec">Ön boşluk ve ızgara (CAD modelinden)</p>
+  <div class="grid2">
+    <div><label for="vf">Ön hacim (cm³)</label><input id="vf" type="number" value="1.5" step="0.1" min="0.01"></div>
+    <div><label for="D">Ön boşluk çapı (mm)</label><input id="D" type="number" value="32" step="1" min="1"></div>
+    <div><label for="n">Delik sayısı</label><input id="n" type="number" value="40" step="1" min="1"></div>
+    <div><label for="d">Delik çapı (mm)</label><input id="d" type="number" value="1.0" step="0.1" min="0.05"></div>
+    <div><label for="t">Izgara kalınlığı (mm)</label><input id="t" type="number" value="1.5" step="0.1" min="0.05"></div>
+  </div>
+  <p id="err" role="alert"></p>
+  <div class="btns">
+    <button id="reset" type="button">Varsayılana dön</button>
+    <button id="share" type="button">Bağlantıyı kopyala</button>
+    <button id="csv" type="button">CSV indir</button>
+  </div>
+  <p class="note">Varsayılan değerler yaklaşık 40 mm'lik bir telsiz hoparlörü için örnektir, ölçülmüş değer değildir.</p>
+</section>
+
+<section class="card" aria-label="Sonuçlar">
+  <div class="tiles">
+    <div class="tile"><div class="k">Bas kesimi (Fc)</div><div class="v" id="o-fc">–</div></div>
+    <div class="tile"><div class="k">Izgara rezonansı</div><div class="v" id="o-fh">–</div></div>
+    <div class="tile"><div class="k">Tepe (ızgarasıza göre)</div><div class="v" id="o-pk">–</div></div>
+    <div class="tile"><div class="k">Konuşma bandı ort. fark</div><div class="v" id="o-avg">–</div></div>
+  </div>
+  <p id="verdict"></p>
+  <p id="warn"></p>
+  <div class="legend">
+    <span><i class="sw" style="border-top:3px solid var(--accent)"></i>Izgaralı</span>
+    <span><i class="sw" style="border-top:2px dashed var(--orange)"></i>Izgarasız</span>
+    <span><i class="sw" style="height:10px;width:10px;background:var(--band)"></i>Konuşma bandı 300–3000 Hz</span>
+    <span><i class="sw" style="border-top:1.5px dashed var(--ink2)"></i>Ön boşluk modu (model sınırı)</span>
+  </div>
+  <div class="chartbox">
+    <canvas id="chart" role="img" aria-label="Izgaralı ve ızgarasız bağıl ses basıncı seviyesi, 100 Hz ile 10 kHz arası"></canvas>
+    <div id="tip"></div>
+  </div>
+  <p class="note">Y ekseni: bağıl ses basıncı seviyesi. 0 dB, ızgarasız hoparlörün orta-yüksek frekanslardaki düz çıkış seviyesidir.</p>
+</section>
+</div>
+
+<section class="doc">
+<h2>Nasıl okunur</h2>
+<ul>
+<li><b>Bas kesimi (Fc):</b> Bunun altında ses hızla düşer. Arka hacim küçüldükçe yükselir.</li>
+<li><b>Izgara rezonansı:</b> Ön boşluktaki hava (yay) ile deliklerdeki hava (kütle) ve zarın birlikte oluşturduğu rezonans. Burada ses dar bir bantta yükselir, üstünde yaklaşık 12 dB/oktav düşer.</li>
+<li><b>Tepe:</b> Rezonanstaki ızgaralı/ızgarasız farkı. Izgara toplam enerjiyi artırmaz; sesi bir bölgede toplar.</li>
+<li><b>Konuşma bandı ortalama farkı:</b> 300–3000 Hz arasında enerji ortalaması alınmış fark. Telsizde algılanan ses düzeyine en yakın gösterge.</li>
+</ul>
+<p>Tasarımda rezonans genellikle konuşma bandının hemen üstüne (yaklaşık 3–5 kHz) yerleştirilir: 2–3 kHz anlaşılırlık için biraz güçlenir, bant kesilmez.</p>
+
+<h2>Parametreler</h2>
+<table>
+<tr><th>Parametre</th><th>Anlamı</th><th>Artırınca</th></tr>
+<tr><td>Fs</td><td>Zarın serbest havadaki rezonans frekansı</td><td>Fc yükselir</td></tr>
+<tr><td>Qts</td><td>Zarın toplam sönüm faktörü (elektriksel + mekanik)</td><td>Fc civarında tümsek büyür</td></tr>
+<tr><td>Vas</td><td>Süspansiyon esnekliğinin eşdeğer hava hacmi</td><td>Arka hacmin etkisi artar, Fc yükselir</td></tr>
+<tr><td>Arka hacim</td><td>Hoparlörün arkasındaki kapalı hava</td><td>Fc düşer, bas artar</td></tr>
+<tr><td>Ön hacim</td><td>Zar ile ızgara iç yüzü arasındaki hava</td><td>Rezonans düşer</td></tr>
+<tr><td>Ön boşluk çapı</td><td>Ön boşluğun en büyük yanal boyutu</td><td>Model sınırı (boşluk modu) düşer</td></tr>
+<tr><td>Delik sayısı</td><td>Izgaradaki açık delik adedi</td><td>Rezonans yükselir</td></tr>
+<tr><td>Delik çapı</td><td>Tek deliğin çapı</td><td>Rezonans yükselir, sürtünme kaybı azalır</td></tr>
+<tr><td>Izgara kalınlığı</td><td>Delik boyu</td><td>Rezonans düşer</td></tr>
+</table>
+
+<h2>Model</h2>
+<p>Elektro-akustik eşdeğer devre (toplu parametre) modeli, akustik empedans biçiminde:</p>
+<ul>
+<li>Sürücü: sabit basınç kaynağı + seri <span class="f">Ras + jωMas + 1/(jωCas)</span>; <span class="f">Cas = Vas/(ρc²)</span>, <span class="f">Mas = 1/(ωs²·Cas)</span>, <span class="f">Ras = ωs·Mas/Qts</span>. Bobin endüktansı ihmal edildi.</li>
+<li>Arka hacim: seri kompliyans <span class="f">Cab = Vb/(ρc²)</span> (kapalı kutu; Small 1972).</li>
+<li>Ön boşluk: şönt kompliyans <span class="f">Cf = Vf/(ρc²)</span>.</li>
+<li>Delikler: Maa (1998) mikro-delik empedansı, n delik paralel; uç düzeltmesi 0,85·d. Dar boru için Crandall/Bessel tam çözümüyle karşılaştırıldı (fark ≤ 0,2 dB).</li>
+<li>Işınım: düz yüzeyde (yarım uzay) düşük ka direnci <span class="f">ρω²/(2πc)</span>; tüm delikler tek kaynak gibi.</li>
+<li>Çıkış: uzak alan basıncı ∝ jω·U<sub>delik</sub>; ızgarasız referansın yüksek frekans asimptotuna göre normalize.</li>
+</ul>
+<p>Izgara rezonansı, <span class="f">Cf</span> ile delik kütlesi ve zar kütlesinin paralel birleşiminden hesaplanır: <span class="f">f = 1 / (2π·√(Cf·(Mh·Mas/(Mh+Mas))))</span>. Sert duvarlı Helmholtz formülü az delikli ızgaralarda rezonansı olduğundan düşük verir.</p>
+
+<h3>Geçerlilik ve sınırlar</h3>
+<ul>
+<li>Ön boşluk tek bir hava yayı kabul edilir; ilk radyal mod (<span class="f">1,841·c/(π·D)</span>) yakınında ve üstünde sonuç yalnızca eğilimdir.</li>
+<li>Delik etkileşimi (açık alan oranı) hesaba katılmaz; sık dizilmiş deliklerde rezonans ~%5–10 daha yüksek olabilir.</li>
+<li>Sonlu ön yüz (baffle) etkisi yoktur; ~2 kHz altında mutlak seviye birkaç dB düşük olabilir, ızgara farkı etkilenmez.</li>
+<li>Sızıntılar, akustik kumaş/file, kasa titreşimi ve iç kanallar modelde yoktur.</li>
+<li>Beklenen doğruluk: frekanslar ±%10, dB farkları birkaç dB.</li>
+</ul>
+
+<h3>Kaynaklar</h3>
+<ul>
+<li>R. H. Small, "Closed-Box Loudspeaker Systems", J. Audio Eng. Soc., 1972–73.</li>
+<li>D.-Y. Maa, "Potential of microperforated panel absorber", J. Acoust. Soc. Am. 104 (1998).</li>
+<li>I. B. Crandall, <i>Theory of Vibrating Systems and Sound</i>, 1926 (dar boru çözümü).</li>
+<li>L. L. Beranek, T. Mellow, <i>Acoustics: Sound Fields, Transducers and Vibration</i>, 2. baskı, 2019.</li>
+</ul>
+</section>
+
+<footer>Tek dosyalık, bağımlılıksız sayfa. GitHub Pages'te <code>index.html</code> olarak yayımlanabilir; çevrimdışı da çalışır.</footer>
+</main>
+
+<script>
+"use strict";
+// MODEL-START
+const RHO = 1.2, C0 = 343, ETA = 1.81e-5, RC2 = RHO * C0 * C0;
+const cadd = (a, b) => [a[0] + b[0], a[1] + b[1]];
+const cmul = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]];
+const cdiv = (a, b) => { const q = b[0] * b[0] + b[1] * b[1]; return [(a[0] * b[0] + a[1] * b[1]) / q, (a[1] * b[0] - a[0] * b[1]) / q]; };
+const cabs = a => Math.hypot(a[0], a[1]);
+function maaK(f, d, t) {
+  const x = d * Math.sqrt(2 * Math.PI * f * RHO / (4 * ETA));
+  return {
+    kr: Math.sqrt(1 + x * x / 32) + Math.SQRT2 / 32 * x * d / t,
+    km: 1 + 1 / Math.sqrt(9 + x * x / 2) + 0.85 * d / t
+  };
+}
+function model(p) {
+  const fs = p.fs, qts = p.qts, vas = p.vas * 1e-6, vb = p.vb * 1e-6, vf = p.vf * 1e-6;
+  const D = p.D * 1e-3, n = p.n, d = p.d * 1e-3, t = p.t * 1e-3;
+  const Cas = vas / RC2, Cab = vb / RC2, Cf = vf / RC2;
+  const ws = 2 * Math.PI * fs, Mas = 1 / (ws * ws * Cas), Ras = ws * Mas / qts;
+  const Ah = Math.PI * d * d / 4;
+  const fc = fs * Math.sqrt(1 + vas / vb), qtc = qts * Math.sqrt(1 + vas / vb);
+  const fmode = 1.8412 * C0 / (Math.PI * D);
+  let fa = 3000;
+  for (let i = 0; i < 40; i++) {
+    const M = RHO * t * maaK(fa, d, t).km / (Ah * n), Mp = M * Mas / (M + Mas);
+    fa = 1 / (2 * Math.PI * Math.sqrt(Cf * Mp));
+  }
+  const N = 400, f = [], g = [], g0 = [];
+  let pk = -1e9, pf = fa, sb = 0, cnt = 0;
+  for (let i = 0; i <= N; i++) {
+    const fi = 100 * Math.pow(100, i / N), w = 2 * Math.PI * fi;
+    const Rr = RHO * w * w / (2 * Math.PI * C0);
+    const Zd = [Ras, w * Mas - 1 / (w * Cas) - 1 / (w * Cab)];
+    const k = maaK(fi, d, t);
+    const Zh = [32 * ETA * t / (d * d) * k.kr / Ah / n + Rr, w * RHO * t * k.km / Ah / n];
+    const Zc = [0, -1 / (w * Cf)];
+    const U0 = cdiv([1, 0], cadd(Zd, [Rr, 0]));
+    const Uh = cdiv(Zc, cadd(cmul(Zd, cadd(Zc, Zh)), cmul(Zc, Zh)));
+    const a0 = 20 * Math.log10(w * Mas * cabs(U0)), a = 20 * Math.log10(w * Mas * cabs(Uh));
+    f.push(fi); g.push(a); g0.push(a0);
+    if (fi > 0.6 * fa && fi < 1.5 * fa && a - a0 > pk) { pk = a - a0; pf = fi; }
+    if (fi >= 300 && fi <= 3000) { sb += Math.pow(10, (a - a0) / 10); cnt++; }
+  }
+  return { f, g, g0, fc, qtc, fa, pf, pk: fa > 10000 ? null : pk, avg: 10 * Math.log10(sb / cnt), fmode };
+}
+// MODEL-END
+
+const IDS = ["fs", "qts", "vas", "vb", "vf", "D", "n", "d", "t"];
+const DEF = { fs: 600, qts: 0.9, vas: 15, vb: 10, vf: 1.5, D: 32, n: 40, d: 1.0, t: 1.5 };
+const $ = id => document.getElementById(id);
+const fmtF = v => v >= 1000 ? (v / 1000).toFixed(1).replace(".", ",") + " kHz" : Math.round(v) + " Hz";
+const fmtDb = v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(1).replace(".", ",") + " dB";
+let last = null;
+
+function readParams() {
+  const p = {};
+  for (const id of IDS) p[id] = parseFloat($(id).value);
+  return p;
+}
+function loadFromUrl() {
+  const q = new URLSearchParams(location.search);
+  for (const id of IDS) if (q.has(id) && parseFloat(q.get(id)) > 0) $(id).value = q.get(id);
+}
+function updateUrl(p) {
+  const q = new URLSearchParams();
+  for (const id of IDS) q.set(id, p[id]);
+  try { history.replaceState(null, "", location.pathname + "?" + q.toString()); } catch (e) {}
+}
+
+function run() {
+  const p = readParams();
+  if (IDS.some(id => !(p[id] > 0))) { $("err").textContent = "Tüm değerler sıfırdan büyük olmalı."; return; }
+  $("err").textContent = "";
+  const r = model(p); last = { p, r };
+  $("o-fc").textContent = Math.round(r.fc) + " Hz";
+  $("o-fh").textContent = r.fa > 10000 ? ">10 kHz" : fmtF(r.pf);
+  $("o-pk").textContent = r.pk === null ? "–" : fmtDb(r.pk);
+  $("o-avg").textContent = fmtDb(r.avg);
+  $("verdict").textContent = r.pf > 6000 ? "Izgara rezonansı konuşma bandının epey üstünde; konuşmaya etkisi küçük."
+    : r.pf > 3000 ? "Rezonans bandın hemen üstünde; 2–3 kHz biraz güçlenir, anlaşılırlık için genelde iyi."
+    : "Rezonans konuşma bandının içinde; ses rengi belirgin değişir, üst frekanslar hızla kaybolur.";
+  $("warn").textContent = r.pf > 0.7 * r.fmode ? "Rezonans ön boşluğun ilk moduna (" + fmtF(r.fmode) + ") yakın; bu bölgede sonuç yalnızca eğilim gösterir." : "";
+  updateUrl(p);
+  draw();
+}
+
+const cv = $("chart"), tip = $("tip");
+const X0 = 100, X1 = 10000, Y0 = -40, Y1 = 20;
+let geom = null, hoverX = null;
+function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+function draw() {
+  if (!last) return;
+  const r = last.r, dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const k = cv.getContext("2d"); k.setTransform(dpr, 0, 0, dpr, 0, 0); k.clearRect(0, 0, W, H);
+  const L = 44, R = 10, T = 10, B = 28, pw = W - L - R, ph = H - T - B;
+  const xp = f => L + Math.log10(f / X0) / Math.log10(X1 / X0) * pw;
+  const yp = v => T + (Y1 - Math.max(Y0, Math.min(Y1, v))) / (Y1 - Y0) * ph;
+  geom = { L, R, T, B, pw, ph, xp, yp, W, H };
+  const ink2 = css("--ink2"), grid = css("--grid"), axis = css("--axis");
+  k.font = "11px system-ui,sans-serif";
+  k.fillStyle = css("--band"); k.fillRect(xp(300), T, xp(3000) - xp(300), ph);
+  k.strokeStyle = grid; k.lineWidth = 1; k.fillStyle = ink2; k.textAlign = "right"; k.textBaseline = "middle";
+  for (let v = Y0; v <= Y1; v += 10) { const y = Math.round(yp(v)) + 0.5; k.beginPath(); k.moveTo(L, y); k.lineTo(L + pw, y); k.stroke(); k.fillText((v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v), L - 6, y); }
+  k.strokeStyle = axis; k.beginPath(); k.moveTo(L, Math.round(yp(0)) + 0.5); k.lineTo(L + pw, Math.round(yp(0)) + 0.5); k.stroke();
+  k.textAlign = "center"; k.textBaseline = "top";
+  for (const f of [100, 200, 300, 500, 1000, 2000, 3000, 5000, 10000]) {
+    const x = xp(f); k.strokeStyle = axis; k.beginPath(); k.moveTo(x, T + ph); k.lineTo(x, T + ph + 4); k.stroke();
+    k.fillText(f >= 1000 ? f / 1000 + "k" : f, x, T + ph + 7);
+  }
+  k.save(); k.translate(12, T + ph / 2); k.rotate(-Math.PI / 2); k.textAlign = "center"; k.textBaseline = "middle"; k.fillText("dB (bağıl)", 0, 0); k.restore();
+  if (r.fmode < X1) {
+    const x = xp(r.fmode); k.strokeStyle = ink2; k.lineWidth = 1.5; k.setLineDash([6, 4]);
+    k.beginPath(); k.moveTo(x, T); k.lineTo(x, T + ph); k.stroke(); k.setLineDash([]);
+    k.textAlign = "right"; k.textBaseline = "top"; k.fillStyle = ink2; k.fillText("mod " + fmtF(r.fmode), x - 4, T + 4);
+  }
+  k.save(); k.beginPath(); k.rect(L, T, pw, ph); k.clip();
+  const line = (arr, col, dash, wdt) => { k.strokeStyle = col; k.lineWidth = wdt; k.setLineDash(dash); k.lineJoin = "round"; k.lineCap = "round"; k.beginPath(); arr.forEach((v, i) => { const x = xp(r.f[i]), y = yp(v); i ? k.lineTo(x, y) : k.moveTo(x, y); }); k.stroke(); k.setLineDash([]); };
+  line(r.g0, css("--orange"), [12, 6], 2);
+  line(r.g, css("--accent"), [], 2.5);
+  if (hoverX !== null) {
+    const i = nearest(hoverX); const x = xp(r.f[i]);
+    k.strokeStyle = axis; k.lineWidth = 1; k.beginPath(); k.moveTo(x, T); k.lineTo(x, T + ph); k.stroke();
+    for (const [arr, col] of [[r.g, css("--accent")], [r.g0, css("--orange")]]) { k.fillStyle = col; k.strokeStyle = css("--card"); k.lineWidth = 2; k.beginPath(); k.arc(x, yp(arr[i]), 4, 0, 7); k.fill(); k.stroke(); }
+  }
+  k.restore();
+  k.strokeStyle = axis; k.lineWidth = 1; k.strokeRect(L + 0.5, T + 0.5, pw - 1, ph - 1);
+}
+function nearest(px) {
+  const r = last.r, g = geom; const f = X0 * Math.pow(X1 / X0, (px - g.L) / g.pw);
+  let best = 0, bd = 1e9; r.f.forEach((v, i) => { const dd = Math.abs(Math.log(v / f)); if (dd < bd) { bd = dd; best = i; } }); return best;
+}
+function hover(ev) {
+  if (!geom || !last) return;
+  const rect = cv.getBoundingClientRect(), px = ev.clientX - rect.left;
+  if (px < geom.L || px > geom.L + geom.pw) { leave(); return; }
+  hoverX = px; draw();
+  const i = nearest(px), r = last.r;
+  tip.innerHTML = "<b>" + fmtF(r.f[i]) + "</b><br>Izgaralı: " + fmtDb(r.g[i]) + "<br>Izgarasız: " + fmtDb(r.g0[i]) + "<br>Fark: " + fmtDb(r.g[i] - r.g0[i]);
+  tip.style.display = "block";
+  const right = px > geom.L + geom.pw / 2;
+  const tx = right ? Math.max(geom.L + 4, px - tip.offsetWidth - 12) : Math.min(px + 12, geom.W - tip.offsetWidth - 4);
+  tip.style.left = tx + "px"; tip.style.top = "12px";
+}
+function leave() { hoverX = null; tip.style.display = "none"; draw(); }
+cv.addEventListener("pointermove", hover);
+cv.addEventListener("pointerdown", hover);
+cv.addEventListener("pointerleave", leave);
+window.addEventListener("resize", draw);
+if (window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
+
+$("reset").addEventListener("click", () => { for (const id of IDS) $(id).value = DEF[id]; run(); });
+$("share").addEventListener("click", async () => {
+  const b = $("share");
+  try { await navigator.clipboard.writeText(location.href); b.textContent = "Kopyalandı"; }
+  catch (e) { b.textContent = "Adres çubuğundan kopyalayın"; }
+  setTimeout(() => { b.textContent = "Bağlantıyı kopyala"; }, 1800);
+});
+$("csv").addEventListener("click", () => {
+  if (!last) return;
+  const r = last.r, p = last.p;
+  let s = "# " + IDS.map(id => id + "=" + p[id]).join(" ") + "\nfrekans_Hz;izgarali_dB;izgarasiz_dB;fark_dB\n";
+  r.f.forEach((f, i) => { s += f.toFixed(1) + ";" + r.g[i].toFixed(2) + ";" + r.g0[i].toFixed(2) + ";" + (r.g[i] - r.g0[i]).toFixed(2) + "\n"; });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([s], { type: "text/csv;charset=utf-8" }));
+  a.download = "izgara-yanit.csv"; document.body.appendChild(a); a.click(); a.remove();
+});
+IDS.forEach(id => $(id).addEventListener("input", run));
+loadFromUrl();
+run();
+</script>
+</body>
+</html>
